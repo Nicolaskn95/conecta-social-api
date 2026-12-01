@@ -1,12 +1,38 @@
-import { Controller, Post, Body, HttpCode } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Header,
+  HttpCode,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dtos/login.dto';
-import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBody,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
+
+import { LoggedUser } from '@/common/decorator/user.decorator';
+import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { Employee } from '@/domain/entities';
 
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Header('Cache-Control', 'no-store')
+  me(@LoggedUser() user: Employee) {
+    return { id: user.id, role: user.role };
+  }
 
   @Post('login')
   @HttpCode(200)

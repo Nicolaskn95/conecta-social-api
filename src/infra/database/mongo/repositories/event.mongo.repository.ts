@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { FilterQuery, Model } from 'mongoose';
 import { Event } from '@/domain/entities';
 import {
   CreateEventData,
+  EventPageFilters,
   EventRepository,
   UpdateEventData,
 } from '@/domain/repositories';
@@ -34,10 +35,7 @@ export class EventMongoRepository extends EventRepository {
   }
 
   async findAllActives(): Promise<Event[]> {
-    const docs = await this.eventModel
-      .find({ active: true })
-      .lean()
-      .exec();
+    const docs = await this.eventModel.find({ active: true }).lean().exec();
     return toEntityList<Event>(docs);
   }
 
@@ -100,10 +98,15 @@ export class EventMongoRepository extends EventRepository {
     return toEntityList<Event>(docs);
   }
 
-  async findPaginated(skip: number, take: number): Promise<Event[]> {
+  async findPaginated(
+    skip: number,
+    take: number,
+    filter?: EventPageFilters,
+    order: 'asc' | 'desc' = 'desc'
+  ): Promise<Event[]> {
     const docs = await this.eventModel
-      .find({ active: true })
-      .sort({ date: -1 })
+      .find(this.activeFilter(filter))
+      .sort({ date: order, _id: order })
       .skip(skip)
       .limit(take)
       .lean()
@@ -111,7 +114,25 @@ export class EventMongoRepository extends EventRepository {
     return toEntityList<Event>(docs);
   }
 
-  async countActives(): Promise<number> {
-    return this.eventModel.countDocuments({ active: true }).exec();
+  async countActives(filter?: EventPageFilters): Promise<number> {
+    return this.eventModel.countDocuments(this.activeFilter(filter)).exec();
+  }
+
+  private activeFilter({
+    status,
+    from,
+    before,
+    search,
+  }: EventPageFilters = {}): FilterQuery<EventDoc> {
+    return {
+      active: true,
+      ...(status && { status: { $in: status } }),
+      ...((from || before) && {
+        date: { ...(from && { $gte: from }), ...(before && { $lt: before }) },
+      }),
+      ...(search && {
+        name: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+      }),
+    };
   }
 }

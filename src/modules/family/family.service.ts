@@ -40,29 +40,25 @@ export class FamilyService {
     return this.familyRepository.findAllActives();
   }
 
-  async findAllPaginated(page = 1, size = 10) {
+  async findAllPaginated(page = 1, size = 10, search?: string) {
     const skip = (page - 1) * size;
+    const name = search?.trim() || undefined;
+    const [families, total] = await Promise.all([
+      this.familyRepository.findPaginated(skip, size, name),
+      this.familyRepository.countActives(name),
+    ]);
 
-    try {
-      const [families, total] = await Promise.all([
-        this.familyRepository.findPaginated(skip, size),
-        this.familyRepository.countActives(),
-      ]);
+    const totalPages = Math.ceil(total / size);
+    const isLastPage = page >= totalPages;
 
-      const totalPages = Math.ceil(total / size);
-      const isLastPage = page >= totalPages;
-
-      return {
-        page,
-        next_page: isLastPage ? page : page + 1,
-        is_last_page: isLastPage,
-        previous_page: page > 1 ? page - 1 : 1,
-        total_pages: totalPages,
-        list: families,
-      };
-    } catch (error) {
-      throw error;
-    }
+    return {
+      page,
+      next_page: isLastPage ? page : page + 1,
+      previous_page: page > 1 ? page - 1 : 1,
+      total_pages: totalPages,
+      is_last_page: isLastPage,
+      list: families,
+    };
   }
 
   async findOne(id: string) {

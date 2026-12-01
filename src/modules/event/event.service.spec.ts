@@ -129,7 +129,7 @@ describe('EventService', () => {
 
     const result = await service.findAllPaginated(2, 2);
 
-    expect(eventRepository.findPaginated).toHaveBeenCalledWith(2, 2);
+    expect(eventRepository.findPaginated).toHaveBeenCalledWith(2, 2, {}, undefined);
     expect(result).toEqual(
       expect.objectContaining({
         page: 2,
@@ -141,6 +141,17 @@ describe('EventService', () => {
       })
     );
   });
+
+  it('aplica os mesmos filtros aos eventos paginados e à contagem', async () => {
+    eventRepository.findPaginated.mockResolvedValue([]);
+    eventRepository.countActives.mockResolvedValue(0);
+    const from = '2026-12-01T03:00:00.000Z';
+    await service.findAllPaginated(1, 2, { status: [EventStatus.SCHEDULED], from, order: 'asc' });
+    const filters = { status: [EventStatus.SCHEDULED], from: new Date(from) };
+    expect(eventRepository.findPaginated).toHaveBeenCalledWith(0, 2, filters, 'asc');
+    expect(eventRepository.countActives).toHaveBeenCalledWith(filters);
+  });
+
 
   it('permite voluntário marcar evento como concluído', async () => {
     eventRepository.findById.mockResolvedValue({ id: 'event-1' });

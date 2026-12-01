@@ -17,6 +17,7 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { EventService } from './event.service';
+import { EventPageQueryDto } from './dto/event-page-query.dto';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventBasicDto } from './dto/update-event-basic.dto';
 import { UpdateEventStatusDto } from './dto/update-event-status.dto';
@@ -111,14 +112,9 @@ export class EventController {
       },
     },
   })
-  async findAllPaginated(
-    @Query('page') page?: string,
-    @Query('size') size?: string
-  ) {
-    console.log('📍 Controller - findAllPaginated chamado:', { page, size });
-    const pageNumber = page ? parseInt(page, 10) : 1;
-    const pageSize = size ? parseInt(size, 10) : 10;
-    return this.eventService.findAllPaginated(pageNumber, pageSize);
+  findAllPaginated(@Query() query: EventPageQueryDto) {
+    const { page, size, ...filters } = query;
+    return this.eventService.findAllPaginated(page, size, filters);
   }
 
   @UseGuards(JwtAuthGuard)

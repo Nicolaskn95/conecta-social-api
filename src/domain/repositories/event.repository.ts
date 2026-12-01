@@ -21,6 +21,13 @@ export interface CreateEventData {
 
 export type UpdateEventData = Partial<CreateEventData>;
 
+export interface EventPageFilters {
+  status?: EventStatus[];
+  from?: Date;
+  before?: Date;
+  search?: string;
+}
+
 export abstract class EventRepository {
   abstract create(data: CreateEventData): Promise<Event>;
   abstract findAll(): Promise<Event[]>;
@@ -33,6 +40,11 @@ export abstract class EventRepository {
   abstract findPast(before: Date, limit: number): Promise<Event[]>;
   /** Eventos ativos com embedded_instagram preenchido, ordem decrescente de data. */
   abstract findRecentWithInstagram(limit: number): Promise<Event[]>;
-  abstract findPaginated(skip: number, take: number): Promise<Event[]>;
-  abstract countActives(): Promise<number>;
+  abstract findPaginated(
+    skip: number,
+    take: number,
+    filter?: EventPageFilters,
+    order?: 'asc' | 'desc'
+  ): Promise<Event[]>;
+  abstract countActives(filter?: EventPageFilters): Promise<number>;
 }

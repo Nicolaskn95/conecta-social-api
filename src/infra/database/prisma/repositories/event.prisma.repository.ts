@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Event } from '@/domain/entities';
 import {
   CreateEventData,
+  EventPageFilters,
   EventRepository,
   UpdateEventData,
 } from '@/domain/repositories';
@@ -23,7 +25,9 @@ export class EventPrismaRepository extends EventRepository {
   }
 
   async findAllActives(): Promise<Event[]> {
-    return toDomain(await this.prisma.event.findMany({ where: { active: true } }));
+    return toDomain(
+      await this.prisma.event.findMany({ where: { active: true } })
+    );
   }
 
   async findById(id: string): Promise<Event | null> {
@@ -67,18 +71,39 @@ export class EventPrismaRepository extends EventRepository {
     );
   }
 
-  async findPaginated(skip: number, take: number): Promise<Event[]> {
+  async findPaginated(
+    skip: number,
+    take: number,
+    filter?: EventPageFilters,
+    order: 'asc' | 'desc' = 'desc'
+  ): Promise<Event[]> {
     return toDomain(
       await this.prisma.event.findMany({
         skip,
         take,
-        orderBy: { date: 'desc' },
-        where: { active: true },
+        orderBy: [{ date: order }, { id: order }],
+        where: this.activeFilter(filter),
       })
     );
   }
 
-  countActives(): Promise<number> {
-    return this.prisma.event.count({ where: { active: true } });
+  countActives(filter?: EventPageFilters): Promise<number> {
+    return this.prisma.event.count({ where: this.activeFilter(filter) });
+  }
+
+  private activeFilter({
+    status,
+    from,
+    before,
+    search,
+  }: EventPageFilters = {}): Prisma.EventWhereInput {
+    return {
+      active: true,
+      status: status ? { in: status } : undefined,
+      date: { gte: from, lt: before },
+      name: search
+        ? { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' }
+        : undefined,
+    };
   }
 }

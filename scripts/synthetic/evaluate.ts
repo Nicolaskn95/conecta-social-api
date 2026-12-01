@@ -10,14 +10,25 @@ type Candidate = {
   remaining_quantity: number | null;
   max_separable_quantity: number | null;
 };
-type Result = { status: string; suggestions: Candidate[] };
+type Mode = 'rules' | 'hybrid';
+type Result = {
+  status: string;
+  suggestions: Candidate[];
+  served_mode?: Mode;
+  fallback_reason?: string;
+  model?: string;
+};
 type Observation = {
   reference: Reference;
   result: Result;
   milliseconds: number;
 };
 
-async function evaluateProvider(provider: 'postgres' | 'mongo', lot: Lot) {
+async function evaluateProvider(
+  provider: 'postgres' | 'mongo',
+  lot: Lot,
+  mode: Mode = 'rules'
+) {
   const base =
     process.env[
       provider === 'postgres' ? 'SYNTHETIC_POSTGRES_API' : 'SYNTHETIC_MONGO_API'
@@ -39,7 +50,8 @@ async function evaluateProvider(provider: 'postgres' | 'mongo', lot: Lot) {
   const authentication = await login(email, password);
   assert.ok(authentication.ok, 'Falha no acesso à API de teste ' + provider);
   const token = (await authentication.json()).data.access_token;
-  const path = (id: string) => target('/donations/' + id + '/recommendations');
+  const path = (id: string) =>
+    target('/donations/' + id + '/recommendations?mode=' + mode);
   const control = lot.references[0].donation_id;
   assert.equal(
     (await fetch(path(control))).status,
@@ -69,6 +81,13 @@ async function evaluateProvider(provider: 'postgres' | 'mongo', lot: Lot) {
     verifiedRoles.push(role);
   }
   const observations: Observation[] = [];
+  const warmup = lot.references.find((reference) => reference.status === 'OK');
+  if (mode === 'hybrid' && warmup) {
+    const warmed = await fetch(path(warmup.donation_id), {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    await warmed.json();
+  }
   for (const reference of lot.references) {
     const start = performance.now();
     const response = await fetch(path(reference.donation_id), {
@@ -89,7 +108,7 @@ async function evaluateProvider(provider: 'postgres' | 'mongo', lot: Lot) {
   return { observations, verifiedRoles };
 }
 
-function metrics(rows: Observation[]) {
+function metrics(rows: Observation[], mode: Mode = 'rules') {
   const elapsed = rows.map((row) => row.milliseconds).sort((a, b) => a - b);
   const suggestions = rows.flatMap((row) => row.result.suggestions);
   const judged = rows.filter((row) => row.reference.relevant.length > 0);
@@ -125,7 +144,10 @@ function metrics(rows: Observation[]) {
     empty: rows.filter((row) => row.result.suggestions.length === 0).length,
     compatibility_errors: falselyCompatible,
     unexpected_statuses: rows.filter(
-      (row) => row.reference.status !== row.result.status
+      (row) =>
+        (mode === 'rules'
+          ? (row.reference.rules_status ?? row.reference.status)
+          : row.reference.status) !== row.result.status
     ).length,
     p50_ms: elapsed.length
       ? Math.round(elapsed[Math.ceil(elapsed.length * 0.5) - 1] * 100) / 100
@@ -178,6 +200,98 @@ export async function evaluate(lot: Lot) {
         (provider) =>
           !provider.metrics[0].compatibility_errors &&
           !provider.metrics[0].unexpected_statuses
+      ),
+  };
+}
+
+export async function compare(lot: Lot) {
+  const providers = [];
+  const groups = [
+    'all',
+    ...new Set(lot.references.map((reference) => reference.type)),
+  ];
+  for (const provider of ['postgres', 'mongo'] as const) {
+    const rules = await evaluateProvider(provider, lot, 'rules');
+    const hybrid = await evaluateProvider(provider, lot, 'hybrid');
+    const summarize = (rows: Observation[], mode: Mode) =>
+      groups.map((type) => {
+        const matching = rows.filter(
+          (row) => type === 'all' || row.reference.type === type
+        );
+        return {
+          type,
+          ...metrics(matching, mode),
+          fallbacks: matching.filter((row) => row.result.fallback_reason)
+            .length,
+          hybrid_served: matching.filter(
+            (row) => row.result.served_mode === 'hybrid'
+          ).length,
+        };
+      });
+    const gains = [];
+    const losses = [];
+    for (const [index, rule] of rules.observations.entries()) {
+      const current = hybrid.observations[index];
+      const ids = (row: Observation) =>
+        new Set(
+          row.result.suggestions
+            .filter((item) => row.reference.relevant.includes(item.id_need))
+            .map((item) => item.id_need)
+        );
+      const old = ids(rule);
+      const next = ids(current);
+      for (const id of next)
+        if (!old.has(id))
+          gains.push({ donation_id: rule.reference.donation_id, need_id: id });
+      for (const id of old)
+        if (!next.has(id))
+          losses.push({ donation_id: rule.reference.donation_id, need_id: id });
+    }
+    providers.push({
+      provider,
+      rules: summarize(rules.observations, 'rules'),
+      hybrid: summarize(hybrid.observations, 'hybrid'),
+      gains,
+      losses,
+      challenge_passed: hybrid.observations.every(
+        (row, index) =>
+          !row.reference.rules_status ||
+          (rules.observations[index].result.status ===
+            row.reference.rules_status &&
+            row.result.status === row.reference.status &&
+            row.result.suggestions.some((item) =>
+              row.reference.relevant.includes(item.id_need)
+            ) &&
+            row.result.suggestions.every(
+              (item) => !row.reference.incompatible.includes(item.id_need)
+            ))
+      ),
+      observations: { rules: rules.observations, hybrid: hybrid.observations },
+    });
+  }
+  const [postgres, mongo] = providers;
+  const differences = (['rules', 'hybrid'] as const).flatMap((mode) =>
+    postgres.observations[mode].flatMap((row, index) =>
+      JSON.stringify(row.result) ===
+      JSON.stringify(mongo.observations[mode][index].result)
+        ? []
+        : [{ mode, donation_id: row.reference.donation_id }]
+    )
+  );
+  return {
+    manifest: lot.manifest,
+    review_status: 'provisional',
+    providers,
+    differences,
+    passed:
+      !differences.length &&
+      providers.every(
+        (row) =>
+          row.challenge_passed &&
+          !row.rules[0].compatibility_errors &&
+          !row.hybrid[0].compatibility_errors &&
+          !row.hybrid[0].fallbacks &&
+          row.hybrid[0].hybrid_served > 0
       ),
   };
 }

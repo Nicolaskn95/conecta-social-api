@@ -1,3 +1,4 @@
+import { FamilyQueryDto } from './dto/family-query.dto';
 import {
   Controller,
   Get,
@@ -69,13 +70,8 @@ export class FamilyController {
       },
     },
   })
-  findAllPaginated(
-    @Query('page') page?: string,
-    @Query('size') size?: string
-  ) {
-    const pageNumber = page ? parseInt(page, 10) : 1;
-    const pageSize = size ? parseInt(size, 10) : 10;
-    return this.familyService.findAllPaginated(pageNumber, pageSize);
+  findAllPaginated(@Query() { page, size, search }: FamilyQueryDto) {
+    return this.familyService.findAllPaginated(page, size, search);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

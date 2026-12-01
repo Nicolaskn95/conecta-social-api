@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { EventPageQueryDto } from './dto/event-page-query.dto';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventBasicDto } from './dto/update-event-basic.dto';
 import { ErrorMessages } from '@/common/helper/error-messages';
@@ -253,30 +254,37 @@ export class EventService {
     });
   }
 
-  async findAllPaginated(page = 1, size = 10) {
-    const skip = (page - 1) * size;
-
-    try {
-      const [events, total] = await Promise.all([
-        this.eventRepository.findPaginated(skip, size),
-        this.eventRepository.countActives(),
-      ]);
-
-      const totalPages = Math.ceil(total / size);
-      const isLastPage = page >= totalPages;
-
-      const response = {
-        page,
-        next_page: isLastPage ? page : page + 1,
-        is_last_page: isLastPage,
-        previous_page: page > 1 ? page - 1 : 1,
-        total_pages: totalPages,
-        list: events,
-      };
-
-      return response;
-    } catch (error) {
-      throw error;
+  async findAllPaginated(
+    page = 1,
+    size = 10,
+    query: Omit<EventPageQueryDto, 'page' | 'size'> = {}
+  ) {
+    const from = query.from ? new Date(query.from) : undefined;
+    const before = query.before ? new Date(query.before) : undefined;
+    if (
+      (from && !Number.isFinite(from.getTime())) ||
+      (before && !Number.isFinite(before.getTime())) ||
+      (from && before && from >= before)
+    ) {
+      throw new BadRequestException('Intervalo de datas inválido.');
     }
+
+    const filters = { status: query.status, from, before, search: query.search?.trim() || undefined };
+    const skip = (page - 1) * size;
+    const [events, total] = await Promise.all([
+      this.eventRepository.findPaginated(skip, size, filters, query.order),
+      this.eventRepository.countActives(filters),
+    ]);
+    const totalPages = Math.ceil(total / size);
+    const isLastPage = page >= totalPages;
+
+    return {
+      page,
+      next_page: isLastPage ? page : page + 1,
+      is_last_page: isLastPage,
+      previous_page: Math.max(1, page - 1),
+      total_pages: totalPages,
+      list: events,
+    };
   }
 }

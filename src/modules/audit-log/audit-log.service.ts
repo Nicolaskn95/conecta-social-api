@@ -1,8 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditActionType, AuditEntityType, EmployeeRole } from '@/domain/enums';
 import { Employee, JsonValue } from '@/domain/entities';
 import { AuditLogRepository } from '@/domain/repositories';
 import { TransactionContext } from '@/domain/transaction/transaction-manager';
+
+import { AuditLogQueryDto } from './audit-log-query.dto';
 
 export interface AuditLogInput {
   entityType: AuditEntityType;
@@ -18,6 +24,38 @@ export interface AuditLogInput {
 @Injectable()
 export class AuditLogService {
   constructor(private readonly auditLogRepository: AuditLogRepository) {}
+
+  async list(query: AuditLogQueryDto) {
+    const { page, limit, actorId, actionType, entityType } = query;
+    const from = query.from ? new Date(query.from) : undefined;
+    const before = query.before ? new Date(query.before) : undefined;
+
+    if (
+      (from && !Number.isFinite(from.getTime())) ||
+      (before && !Number.isFinite(before.getTime())) ||
+      (from && before && from >= before)
+    ) {
+      throw new BadRequestException('Período inválido.');
+    }
+
+    const entries = await this.auditLogRepository.list(
+      { actorId, actionType, entityType, from, before },
+      (page - 1) * limit,
+      limit + 1
+    );
+
+    return {
+      items: entries.slice(0, limit),
+      page,
+      hasNextPage: entries.length > limit,
+    };
+  }
+
+  async findById(id: string) {
+    const entry = await this.auditLogRepository.findById(id);
+    if (!entry) throw new NotFoundException('Atividade não encontrada.');
+    return entry;
+  }
 
   async write(input: AuditLogInput) {
     const ctx = input.ctx ?? (input.tx ? (input.tx as any) : undefined);

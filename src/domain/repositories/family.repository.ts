@@ -26,6 +26,6 @@ export abstract class FamilyRepository {
   abstract findActiveById(id: string, ctx?: TransactionContext): Promise<Family | null>;
   abstract update(id: string, data: UpdateFamilyData): Promise<Family>;
   abstract softDelete(id: string): Promise<Family>;
-  abstract findPaginated(skip: number, take: number): Promise<Family[]>;
-  abstract countActives(): Promise<number>;
+  abstract findPaginated(skip: number, take: number, search?: string): Promise<Family[]>;
+  abstract countActives(search?: string): Promise<number>;
 }

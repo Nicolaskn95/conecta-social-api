@@ -1,8 +1,13 @@
+import { DonationExplanationService } from '../explanations/donation-explanation.service';
+import { ExplainRecommendationDto } from '../dtos/explain-recommendation.dto';
 import {
   Controller,
   Get,
   Post,
+  Header,
+  HttpCode,
   Body,
+  BadRequestException,
   Put,
   Param,
   ParseUUIDPipe,
@@ -44,16 +49,37 @@ export class DonationController {
   constructor(
     private readonly donationService: DonationService,
     private readonly recommendations: DonationRecommendationService,
+    private readonly explanations: DonationExplanationService,
   ) {}
 
   @Get(':id/recommendations')
   @UseGuards(RolesGuard)
   @Roles(EmployeeRole.ADMIN, EmployeeRole.MANAGER, EmployeeRole.VOLUNTEER)
   @ApiOperation({ summary: 'Sugerir destinatários para uma doação pelo catálogo e pelos pedidos em aberto' })
-  recommend(@Param('id', ParseUUIDPipe) id: string) {
-    return this.recommendations.find(id);
+  recommend(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('mode') mode = 'rules'
+  ) {
+    if (mode !== 'rules' && mode !== 'hybrid') {
+      throw new BadRequestException('Use mode=rules ou mode=hybrid.');
+    }
+    return this.recommendations.find(id, mode);
   }
 
+
+  @Post(':id/recommendations/:needId/explanation')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(RolesGuard)
+  @Roles(EmployeeRole.ADMIN, EmployeeRole.MANAGER, EmployeeRole.VOLUNTEER)
+  @ApiOperation({ summary: 'Explicar uma sugestão usando as evidências do recomendador' })
+  explainRecommendation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('needId', ParseUUIDPipe) needId: string,
+    @Body() body: ExplainRecommendationDto
+  ) {
+    return this.explanations.explain(id, needId, body?.mode ?? 'rules');
+  }
 
   @Post()
   @UseInterceptors(

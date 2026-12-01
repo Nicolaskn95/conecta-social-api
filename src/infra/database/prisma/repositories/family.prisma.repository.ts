@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Family } from '@/domain/entities';
 import {
   CreateFamilyData,
@@ -53,18 +54,25 @@ export class FamilyPrismaRepository extends FamilyRepository {
     );
   }
 
-  async findPaginated(skip: number, take: number): Promise<Family[]> {
+  async findPaginated(skip: number, take: number, search?: string): Promise<Family[]> {
     return toDomain(
       await this.prisma.family.findMany({
-        where: { active: true },
-        orderBy: { created_at: 'desc' },
+        where: this.activeFilter(search),
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
         skip,
         take,
       })
     );
   }
 
-  countActives(): Promise<number> {
-    return this.prisma.family.count({ where: { active: true } });
+  countActives(search?: string): Promise<number> {
+    return this.prisma.family.count({ where: this.activeFilter(search) });
+  }
+
+  private activeFilter(search?: string): Prisma.FamilyWhereInput {
+    return {
+      active: true,
+      name: search ? { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } : undefined,
+    };
   }
 }
