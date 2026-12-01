@@ -46,9 +46,10 @@ describe('FamilyService', () => {
     repository.findPaginated.mockResolvedValue([{ id: 'f1' } as any]);
     repository.countActives.mockResolvedValue(4);
 
-    const result = await service.findAllPaginated(2, 2);
+    const result = await service.findAllPaginated(2, 2, '  Família  ');
 
-    expect(repository.findPaginated).toHaveBeenCalledWith(2, 2);
+    expect(repository.findPaginated).toHaveBeenCalledWith(2, 2, 'Família');
+    expect(repository.countActives).toHaveBeenCalledWith('Família');
     expect(result).toEqual(
       expect.objectContaining({
         page: 2,

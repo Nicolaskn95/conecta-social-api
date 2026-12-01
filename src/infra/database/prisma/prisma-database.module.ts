@@ -1,3 +1,5 @@
+import { NeedEmbeddingRepository } from '@/domain/repositories/need-embedding.repository';
+import { NeedEmbeddingPrismaRepository } from './repositories/need-embedding.prisma.repository';
 import { NeedRepository } from '@/domain/repositories/need.repository';
 import { NeedPrismaRepository } from './repositories/need.prisma.repository';
 import { ItemTypeRepository } from '@/domain/repositories/item-type.repository';
@@ -32,6 +34,7 @@ import { BeneficiaryRepository } from '@/modules/beneficiary/beneficiary.reposit
 import { BeneficiaryPrismaRepository } from './repositories/beneficiary.prisma.repository';
 
 const providers = [
+  { provide: NeedEmbeddingRepository, useClass: NeedEmbeddingPrismaRepository },
   { provide: NeedRepository, useClass: NeedPrismaRepository },
   { provide: ItemTypeRepository, useClass: ItemTypePrismaRepository },
   PrismaService,

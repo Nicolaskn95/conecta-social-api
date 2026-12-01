@@ -33,6 +33,7 @@ export type Reference = {
   donation_id: string;
   type: string;
   status: 'OK' | 'NO_STOCK' | 'TYPE_UNRESOLVED' | 'NO_MATCHES';
+  rules_status?: Reference['status'];
   relevant: string[];
   incompatible: string[];
 };

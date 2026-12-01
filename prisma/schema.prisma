@@ -359,10 +359,24 @@ model Need {
   item_type          ItemType?          @relation(fields: [item_type_id], references: [id], onDelete: Restrict)
   creator            Employee?          @relation(fields: [created_by], references: [id], onDelete: SetNull)
   allocations        DonationToFamily[]
+  embeddings         NeedEmbedding[]
 
   @@index([id_family, status, created_at])
   @@index([id_beneficiary, status, created_at])
   @@index([status, item_type_id, created_at])
   @@index([item_type_id])
   @@map("needs")
+}
+
+model NeedEmbedding {
+  need_id    String
+  model      String
+  text_hash  String
+  vector     Float[]
+  indexed_at DateTime @default(now())
+  need       Need     @relation(fields: [need_id], references: [id], onDelete: Cascade)
+
+  @@id([model, need_id])
+  @@index([need_id])
+  @@map("need_embeddings")
 }

@@ -1,4 +1,5 @@
 import { DonationRecommendationService } from './donation-recommendation.service';
+import { SemanticUnavailable } from '../semantic/semantic-recommendation.service';
 import { NeedStatus } from '@/domain/enums';
 import { RecommendationNeed } from '@/domain/repositories/need.repository';
 
@@ -62,7 +63,8 @@ describe('DonationRecommendationService', () => {
               ['covered', { separated_quantity: 1, received_quantity: 0 }],
             ])
           ),
-      } as never
+      } as never,
+      {} as never
     );
 
     const result = await service.find('donation');
@@ -80,6 +82,91 @@ describe('DonationRecommendationService', () => {
     expect(result.suggestions[2]).toMatchObject({
       classification: 'REVIEW',
       checks: ['NEED_MEASUREMENT_MISSING'],
+    });
+  });
+
+  it('recupera uma paráfrase para conferência, exclui dimensão incompatível e volta às regras se o modelo falhar', async () => {
+    const type = {
+      id: 'wheel',
+      code: 'WHEELCHAIR',
+      name: 'Cadeira de rodas',
+      aliases: [],
+    };
+    const candidate = {
+      id_family: 'family',
+      id_beneficiary: null,
+      item_type_id: null,
+      description:
+        'Equipamento com rodas e assento para se deslocar dentro de casa.',
+      requested_quantity: 1,
+      created_at: new Date('2026-01-01T00:00:00Z'),
+      family: { name: 'Família', active: true },
+    };
+    const rows = [
+      { ...candidate, id: 'relevant', specifications: { seat_width_cm: 44 } },
+      { ...candidate, id: 'wrong', specifications: { seat_width_cm: 46 } },
+      {
+        ...candidate,
+        id: 'different-kind',
+        specifications: { shoe_size_br: 44 },
+      },
+      { ...candidate, id: 'covered', specifications: { seat_width_cm: 44 } },
+    ];
+    const score = jest
+      .fn()
+      .mockResolvedValue(new Map(rows.map((row) => [row.id, 0.95])));
+    const query = jest.fn().mockResolvedValue([1]);
+    const service = new DonationRecommendationService(
+      {
+        findById: jest.fn().mockResolvedValue({
+          name: type.name,
+          item_type_id: type.id,
+          available: true,
+          current_quantity: 2,
+          specifications: { seat_width_cm: 44 },
+        }),
+      } as never,
+      { findActive: jest.fn().mockResolvedValue([type]) } as never,
+      { listForRecommendation: jest.fn().mockResolvedValue(rows) } as never,
+      {
+        needQuantitiesFor: jest
+          .fn()
+          .mockResolvedValue(
+            new Map([
+              ['covered', { separated_quantity: 1, received_quantity: 0 }],
+            ])
+          ),
+      } as never,
+      { query, score, model: 'test-model' } as never
+    );
+
+    const rules = await service.find('donation');
+    expect(rules).toMatchObject({ served_mode: 'rules', status: 'NO_MATCHES' });
+    expect(query).not.toHaveBeenCalled();
+
+    const hybrid = await service.find('donation', 'hybrid');
+    expect(hybrid).toMatchObject({
+      served_mode: 'hybrid',
+      suggestions: [
+        {
+          id_need: 'relevant',
+          reason: 'SEMANTIC_MATCH',
+          classification: 'REVIEW',
+          checks: ['SEMANTIC_TYPE_CONFIRMATION'],
+        },
+      ],
+    });
+    expect(
+      score.mock.calls[0][1].map((row: { id: string }) => row.id)
+    ).not.toContain('wrong');
+
+    query.mockRejectedValueOnce(new SemanticUnavailable('TIMEOUT'));
+    const fallback = await service.find('donation', 'hybrid');
+    expect(fallback).toMatchObject({
+      requested_mode: 'hybrid',
+      served_mode: 'rules',
+      fallback_reason: 'TIMEOUT',
+      suggestions: rules.suggestions,
     });
   });
 });

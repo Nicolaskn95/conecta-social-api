@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { FilterQuery, Model } from 'mongoose';
 import { Family } from '@/domain/entities';
 import {
   CreateFamilyData,
@@ -72,10 +72,10 @@ export class FamilyMongoRepository extends FamilyRepository {
     return toFamilyEntity(updated);
   }
 
-  async findPaginated(skip: number, take: number): Promise<Family[]> {
+  async findPaginated(skip: number, take: number, search?: string): Promise<Family[]> {
     const docs = await this.familyModel
-      .find({ active: true })
-      .sort({ created_at: -1 })
+      .find(this.activeFilter(search))
+      .sort({ created_at: -1, _id: -1 })
       .skip(skip)
       .limit(take)
       .lean()
@@ -83,7 +83,12 @@ export class FamilyMongoRepository extends FamilyRepository {
     return docs.map(toFamilyEntity);
   }
 
-  async countActives(): Promise<number> {
-    return this.familyModel.countDocuments({ active: true }).exec();
+  async countActives(search?: string): Promise<number> {
+    return this.familyModel.countDocuments(this.activeFilter(search)).exec();
+  }
+
+  private activeFilter(search?: string): FilterQuery<FamilyDoc> {
+    const name = search ? new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : undefined;
+    return name ? { active: true, name } : { active: true };
   }
 }

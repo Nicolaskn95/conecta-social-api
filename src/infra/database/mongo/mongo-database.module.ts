@@ -1,3 +1,6 @@
+import { NeedEmbeddingDoc, NeedEmbeddingSchema } from './schemas/need-embedding.schema';
+import { NeedEmbeddingRepository } from '@/domain/repositories/need-embedding.repository';
+import { NeedEmbeddingMongoRepository } from './repositories/need-embedding.mongo.repository';
 import { NeedRepository } from '@/domain/repositories/need.repository';
 import { NeedMongoRepository } from './repositories/need.mongo.repository';
 import { ItemTypeRepository } from '@/domain/repositories/item-type.repository';
@@ -50,6 +53,7 @@ import { BeneficiaryMongoRepository } from './repositories/beneficiary.mongo.rep
 import { BeneficiaryDoc, BeneficiarySchema } from './schemas/beneficiary.schema';
 
 const featureSchemas = [
+  { name: NeedEmbeddingDoc.name, schema: NeedEmbeddingSchema },
   { name: ItemTypeDoc.name, schema: ItemTypeSchema },
   { name: NeedDoc.name, schema: NeedSchema },
   { name: BeneficiaryDoc.name, schema: BeneficiarySchema },
@@ -67,6 +71,7 @@ const featureSchemas = [
 ];
 
 const providers = [
+  { provide: NeedEmbeddingRepository, useClass: NeedEmbeddingMongoRepository },
   { provide: NeedRepository, useClass: NeedMongoRepository },
   { provide: ItemTypeRepository, useClass: ItemTypeMongoRepository },
   { provide: BeneficiaryRepository, useClass: BeneficiaryMongoRepository },

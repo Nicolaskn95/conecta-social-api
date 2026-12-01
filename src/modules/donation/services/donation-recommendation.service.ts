@@ -1,11 +1,21 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { haveConflictingSpecifications } from '@/domain/item-specifications';
+import {
+  haveConflictingSpecifications,
+  validItemSpecifications,
+} from '@/domain/item-specifications';
 import { separableNeedBalance } from '@/domain/need-coverage';
-import { ItemSpecifications, ItemType } from '@/domain/entities';
+import { Donation, ItemSpecifications, ItemType } from '@/domain/entities';
 import { DonationRepository } from '@/domain/repositories/donation.repository';
 import { DonationToFamilyRepository } from '@/domain/repositories/donation-to-family.repository';
 import { ItemTypeRepository } from '@/domain/repositories/item-type.repository';
 import { NeedRepository } from '@/domain/repositories/need.repository';
+
+import {
+  RecommendationMode,
+  semanticEnabled,
+  SemanticRecommendationService,
+  SemanticUnavailable,
+} from '../semantic/semantic-recommendation.service';
 
 const fieldsByType = new Map<string, keyof ItemSpecifications>([
   ['WHEELCHAIR', 'seat_width_cm'],
@@ -42,18 +52,28 @@ export class DonationRecommendationService {
     private readonly donations: DonationRepository,
     private readonly types: ItemTypeRepository,
     private readonly needs: NeedRepository,
-    private readonly allocations: DonationToFamilyRepository
+    private readonly allocations: DonationToFamilyRepository,
+    private readonly semantic: SemanticRecommendationService
   ) {}
 
-  async find(id: string) {
+  async find(id: string, mode: RecommendationMode = 'rules') {
     const donation = await this.donations.findById(id);
     if (!donation) throw new NotFoundException('Doação não encontrada');
     const stock = {
       available_quantity: donation.current_quantity,
       unit: donation.category?.measure_unity ?? null,
     };
-    if (!donation.available || stock.available_quantity <= 0) {
-      return { ...stock, status: 'NO_STOCK', suggestions: [] };
+    const metadata = {
+      requested_mode: mode,
+      served_mode: 'rules' as RecommendationMode,
+      semantic_available: semanticEnabled(),
+    };
+    if (
+      donation.active === false ||
+      !donation.available ||
+      stock.available_quantity <= 0
+    ) {
+      return { ...stock, ...metadata, status: 'NO_STOCK', suggestions: [] };
     }
 
     const catalog = await this.types.findActive();
@@ -63,8 +83,49 @@ export class DonationRecommendationService {
           donation.name,
           catalog.filter((item) => item.category_id === donation.category_id)
         );
-    if (!type) return { ...stock, status: 'TYPE_UNRESOLVED', suggestions: [] };
+    if (!type)
+      return {
+        ...stock,
+        ...metadata,
+        status: 'TYPE_UNRESOLVED',
+        suggestions: [],
+      };
 
+    let fallback: SemanticUnavailable['reason'] | undefined;
+    if (mode === 'hybrid') {
+      try {
+        const vector = await this.semantic.query(donation, type);
+        const suggestions = await this.collect(donation, type, catalog, vector);
+        return {
+          ...stock,
+          ...metadata,
+          served_mode: mode,
+          model: this.semantic.model,
+          status: suggestions.length ? 'OK' : 'NO_MATCHES',
+          suggestions,
+        };
+      } catch (error) {
+        if (!(error instanceof SemanticUnavailable)) throw error;
+        fallback = error.reason;
+      }
+    }
+
+    const suggestions = await this.collect(donation, type, catalog);
+    return {
+      ...stock,
+      ...metadata,
+      ...(fallback && { fallback_reason: fallback }),
+      status: suggestions.length ? 'OK' : 'NO_MATCHES',
+      suggestions,
+    };
+  }
+
+  private async collect(
+    donation: Donation,
+    type: ItemType,
+    catalog: ItemType[],
+    vector?: number[]
+  ) {
     const attribute = fieldsByType.get(type.code);
     const offered = attribute
       ? (donation.specifications?.[attribute] ?? null)
@@ -77,40 +138,52 @@ export class DonationRecommendationService {
         skip,
         batchSize
       );
-      const candidates = batch.filter(
+      const eligible = batch.filter(
         (need) =>
           need.family?.active &&
           (!need.id_beneficiary ||
             (need.beneficiary?.active &&
               need.beneficiary.id_family === need.id_family)) &&
-          (need.item_type_id === type.id ||
-            (!need.item_type_id &&
-              inferType(need.description ?? '', catalog)?.id === type.id))
+          !haveConflictingSpecifications(
+            donation.specifications,
+            need.specifications
+          )
       );
+      const scores = vector
+        ? await this.semantic.score(vector, eligible, type)
+        : new Map<string, number>();
+      const candidates = eligible.flatMap((need) => {
+        if (need.item_type_id === type.id)
+          return [{ need, semanticOnly: false }];
+        if (need.item_type_id) return [];
+        const inferred = inferType(need.description ?? '', catalog);
+        if (inferred?.id === type.id) return [{ need, semanticOnly: false }];
+        if (
+          !inferred &&
+          scores.has(need.id) &&
+          validItemSpecifications(need.specifications, type.code)
+        )
+          return [{ need, semanticOnly: true }];
+        return [];
+      });
       const totals = await this.allocations.needQuantitiesFor(
-        candidates.map((need) => need.id)
+        candidates.map(({ need }) => need.id)
       );
 
-      for (const need of candidates) {
+      for (const { need, semanticOnly } of candidates) {
         const remaining = separableNeedBalance(
           need.requested_quantity,
           totals.get(need.id)
         );
-        if (
-          remaining === 0 ||
-          haveConflictingSpecifications(
-            donation.specifications,
-            need.specifications
-          )
-        )
-          continue;
+        if (remaining === 0) continue;
 
         const requested = attribute
           ? (need.specifications?.[attribute] ?? null)
           : null;
         const checks = [];
         if (!donation.item_type_id) checks.push('DONATION_TYPE_INFERRED');
-        if (!need.item_type_id) checks.push('NEED_TYPE_INFERRED');
+        if (semanticOnly) checks.push('SEMANTIC_TYPE_CONFIRMATION');
+        else if (!need.item_type_id) checks.push('NEED_TYPE_INFERRED');
         if (['TOY', 'HYGIENE_KIT', 'PET_SUPPLIES'].includes(type.code)) {
           checks.push('GENERIC_ITEM_CONFIRMATION');
         }
@@ -132,8 +205,9 @@ export class DonationRecommendationService {
           need_label: need.description?.trim() || type.name,
           created_at: need.created_at,
           classification,
-          reason:
-            offered !== null && requested !== null
+          reason: semanticOnly
+            ? 'SEMANTIC_MATCH'
+            : offered !== null && requested !== null
               ? 'MEASUREMENT_MATCH'
               : 'TYPE_MATCH',
           checks,
@@ -145,9 +219,12 @@ export class DonationRecommendationService {
           max_separable_quantity:
             remaining === null
               ? null
-              : Math.min(remaining, stock.available_quantity),
+              : Math.min(remaining, donation.current_quantity),
         };
-        (classification === 'COMPATIBLE' ? compatible : review).push(candidate);
+        (classification === 'COMPATIBLE' ? compatible : review).push({
+          candidate,
+          similarity: scores.get(need.id) ?? 0,
+        });
       }
 
       if (batch.length < batchSize) break;
@@ -158,14 +235,14 @@ export class DonationRecommendationService {
     ) =>
       a.created_at.getTime() - b.created_at.getTime() ||
       (a.id_need < b.id_need ? -1 : Number(a.id_need > b.id_need));
-    const suggestions = [
-      ...compatible.sort(byAge),
-      ...review.sort(byAge),
-    ].slice(0, 5);
-    return {
-      ...stock,
-      status: suggestions.length ? 'OK' : 'NO_MATCHES',
-      suggestions,
-    };
+    type Ranked = (typeof review)[number];
+    const bySimilarityAndAge = (a: Ranked, b: Ranked) =>
+      b.similarity - a.similarity || byAge(a.candidate, b.candidate);
+    return [
+      ...compatible.sort((a, b) => byAge(a.candidate, b.candidate)),
+      ...review.sort(bySimilarityAndAge),
+    ]
+      .slice(0, 5)
+      .map(({ candidate }) => candidate);
   }
 }

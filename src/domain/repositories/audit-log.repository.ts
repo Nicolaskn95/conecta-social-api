@@ -12,6 +12,28 @@ export interface CreateAuditLogData {
   metadata?: JsonValue;
 }
 
+export type AuditLogEntry = Omit<AuditLog, 'metadata'> & {
+  actor_name: string | null;
+};
+
+export interface AuditLogFilters {
+  actorId?: string;
+  actionType?: AuditActionType;
+  entityType?: AuditEntityType;
+  from?: Date;
+  before?: Date;
+}
+
 export abstract class AuditLogRepository {
-  abstract create(data: CreateAuditLogData, ctx?: TransactionContext): Promise<AuditLog>;
+  abstract list(
+    filters: AuditLogFilters,
+    skip: number,
+    take: number
+  ): Promise<AuditLogEntry[]>;
+  abstract findById(id: string): Promise<AuditLogEntry | null>;
+
+  abstract create(
+    data: CreateAuditLogData,
+    ctx?: TransactionContext
+  ): Promise<AuditLog>;
 }
