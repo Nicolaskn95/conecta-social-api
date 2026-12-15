@@ -97,7 +97,11 @@ export class NeedMongoRepository extends NeedRepository {
       .findOneAndUpdate(
         { _id: id, version, status: NeedStatus.OPEN },
         { $set: data, $inc: { version: 1 } },
-        { session: resolveMongoSession(ctx), new: true, runValidators: true }
+        {
+          session: resolveMongoSession(ctx),
+          returnDocument: 'after',
+          runValidators: true,
+        }
       )
       .lean()
       .exec();

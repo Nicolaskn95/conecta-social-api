@@ -26,6 +26,7 @@ import {
   ApiConsumes,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
 import { DonationService } from '../services/donation.service';
 import { CreateDonationDto } from '../dtos/create-donation.dto';
 import { UpdateDonationDto } from '../dtos/update-donation.dto';
@@ -40,6 +41,16 @@ import { Employee } from '@/domain/entities';
 import { DonationRecommendationService } from '../services/donation-recommendation.service';
 
 const DONATION_IMAGE_MAX_SIZE_BYTES = 10 * 1024 * 1024;
+const DONATION_IMAGE_UPLOAD_LIMITS: NonNullable<MulterOptions['limits']> & {
+  fieldArrayIndexLimit: number;
+} = {
+  fileSize: DONATION_IMAGE_MAX_SIZE_BYTES,
+  files: 1,
+  fieldArrayIndexLimit: 10,
+};
+const DONATION_IMAGE_UPLOAD_OPTIONS: MulterOptions = {
+  limits: DONATION_IMAGE_UPLOAD_LIMITS,
+};
 
 @ApiTags('Donations')
 @ApiBearerAuth()
@@ -83,9 +94,7 @@ export class DonationController {
 
   @Post()
   @UseInterceptors(
-    FileInterceptor('image', {
-      limits: { fileSize: DONATION_IMAGE_MAX_SIZE_BYTES },
-    })
+    FileInterceptor('image', DONATION_IMAGE_UPLOAD_OPTIONS)
   )
   @ApiConsumes('application/json', 'multipart/form-data')
   @ApiOperation({ summary: 'Criar uma nova doação' })
@@ -182,9 +191,7 @@ export class DonationController {
 
   @Put(':id')
   @UseInterceptors(
-    FileInterceptor('image', {
-      limits: { fileSize: DONATION_IMAGE_MAX_SIZE_BYTES },
-    })
+    FileInterceptor('image', DONATION_IMAGE_UPLOAD_OPTIONS)
   )
   @ApiConsumes('application/json', 'multipart/form-data')
   @ApiOperation({ summary: 'Atualizar uma doação' })

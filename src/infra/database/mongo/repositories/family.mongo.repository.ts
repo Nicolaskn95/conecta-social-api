@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { Family } from '@/domain/entities';
 import {
   CreateFamilyData,
@@ -58,7 +58,7 @@ export class FamilyMongoRepository extends FamilyRepository {
 
   async update(id: string, data: UpdateFamilyData): Promise<Family> {
     const updated = await this.familyModel
-      .findByIdAndUpdate(id, { $set: data }, { new: true })
+      .findByIdAndUpdate(id, { $set: data }, { returnDocument: 'after' })
       .lean()
       .exec();
     return toFamilyEntity(updated);
@@ -66,7 +66,7 @@ export class FamilyMongoRepository extends FamilyRepository {
 
   async softDelete(id: string): Promise<Family> {
     const updated = await this.familyModel
-      .findByIdAndUpdate(id, { $set: { active: false } }, { new: true })
+      .findByIdAndUpdate(id, { $set: { active: false } }, { returnDocument: 'after' })
       .lean()
       .exec();
     return toFamilyEntity(updated);
@@ -87,7 +87,7 @@ export class FamilyMongoRepository extends FamilyRepository {
     return this.familyModel.countDocuments(this.activeFilter(search)).exec();
   }
 
-  private activeFilter(search?: string): FilterQuery<FamilyDoc> {
+  private activeFilter(search?: string): QueryFilter<FamilyDoc> {
     const name = search ? new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : undefined;
     return name ? { active: true, name } : { active: true };
   }

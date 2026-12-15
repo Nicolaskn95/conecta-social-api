@@ -50,7 +50,7 @@ export class BeneficiaryMongoRepository extends BeneficiaryRepository {
     return this.withFamily(doc, ctx);
   }
   async update(id: string, data: Partial<BeneficiaryData>, ctx: TransactionContext) {
-    const doc = await this.model.findOneAndUpdate({ _id: id, active: true }, { $set: data }, { new: true, session: resolveMongoSession(ctx) }).lean().exec();
+    const doc = await this.model.findOneAndUpdate({ _id: id, active: true }, { $set: data }, { returnDocument: 'after', session: resolveMongoSession(ctx) }).lean().exec();
     if (!doc) throw new Error('Beneficiário não encontrado.');
     return this.withFamily(doc, ctx);
   }

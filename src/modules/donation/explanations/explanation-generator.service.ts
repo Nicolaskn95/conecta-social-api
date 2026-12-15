@@ -77,7 +77,7 @@ export class ExplanationGeneratorService {
       const answer = (
         typeof generated === 'string'
           ? generated
-          : last?.role === 'assistant'
+          : last?.role === 'assistant' && typeof last.content === 'string'
             ? last.content
             : ''
       )?.trim();

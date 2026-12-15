@@ -76,7 +76,7 @@ export class EmployeeMongoRepository extends EmployeeRepository {
     }
 
     const updated = await this.employeeModel
-      .findByIdAndUpdate(id, { $set: updatePayload }, { new: true })
+      .findByIdAndUpdate(id, { $set: updatePayload }, { returnDocument: 'after' })
       .lean()
       .exec();
     return toEntity<Employee>(updated);
@@ -84,7 +84,7 @@ export class EmployeeMongoRepository extends EmployeeRepository {
 
   async softDelete(id: string): Promise<Employee> {
     const updated = await this.employeeModel
-      .findByIdAndUpdate(id, { $set: { active: false } }, { new: true })
+      .findByIdAndUpdate(id, { $set: { active: false } }, { returnDocument: 'after' })
       .lean()
       .exec();
     return toEntity<Employee>(updated);
