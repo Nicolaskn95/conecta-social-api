@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { AuditLog } from '@/domain/entities';
 import {
   AuditLogEntry,
@@ -28,7 +28,7 @@ export class AuditLogMongoRepository extends AuditLogRepository {
   }
 
   async list(filters: AuditLogFilters, skip: number, take: number) {
-    const query: FilterQuery<AuditLogDoc> = {};
+    const query: QueryFilter<AuditLogDoc> = {};
     if (filters.actorId) query.actor_employee_id = filters.actorId;
     if (filters.actionType) query.action_type = filters.actionType;
     if (filters.entityType) query.entity_type = filters.entityType;

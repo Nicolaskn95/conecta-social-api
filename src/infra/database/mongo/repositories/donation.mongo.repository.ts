@@ -117,7 +117,7 @@ export class DonationMongoRepository extends DonationRepository {
     data: UpdateDonationData
   ): Promise<DonationWithCategory> {
     await this.donationModel
-      .findByIdAndUpdate(id, { $set: data }, { new: true })
+      .findByIdAndUpdate(id, { $set: data }, { returnDocument: 'after' })
       .exec();
 
     const updated = await this.findById(id);

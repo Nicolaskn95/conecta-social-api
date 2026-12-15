@@ -1,5 +1,5 @@
 # Etapa de build
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 
 # Copia arquivos necessários
@@ -13,7 +13,7 @@ RUN yarn prisma generate
 RUN yarn build
 
 # Etapa final: runtime clean
-FROM node:20-alpine
+FROM node:22-alpine
 WORKDIR /app
 
 # Copia apenas o necessário para rodar a aplicação

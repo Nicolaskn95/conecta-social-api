@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { Event } from '@/domain/entities';
 import {
   CreateEventData,
@@ -50,7 +50,7 @@ export class EventMongoRepository extends EventRepository {
       updatePayload.date = new Date(data.date);
     }
     const updated = await this.eventModel
-      .findByIdAndUpdate(id, { $set: updatePayload }, { new: true })
+      .findByIdAndUpdate(id, { $set: updatePayload }, { returnDocument: 'after' })
       .lean()
       .exec();
     return toEntity<Event>(updated);
@@ -123,7 +123,7 @@ export class EventMongoRepository extends EventRepository {
     from,
     before,
     search,
-  }: EventPageFilters = {}): FilterQuery<EventDoc> {
+  }: EventPageFilters = {}): QueryFilter<EventDoc> {
     return {
       active: true,
       ...(status && { status: { $in: status } }),

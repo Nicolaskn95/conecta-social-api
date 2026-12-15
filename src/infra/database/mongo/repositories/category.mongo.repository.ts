@@ -45,7 +45,7 @@ export class CategoryMongoRepository extends CategoryRepository {
 
   async update(id: string, data: UpdateCategoryData): Promise<Category> {
     const updated = await this.categoryModel
-      .findByIdAndUpdate(id, { $set: data }, { new: true })
+      .findByIdAndUpdate(id, { $set: data }, { returnDocument: 'after' })
       .lean()
       .exec();
     return toEntity<Category>(updated);

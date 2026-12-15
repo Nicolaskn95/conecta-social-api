@@ -124,7 +124,7 @@ async function main() {
       ? await CategoryModel.findByIdAndUpdate(
           existing._id,
           { $set: { active: true } },
-          { new: true }
+          { returnDocument: 'after' }
         )
       : await CategoryModel.create({ ...category, active: true });
     categoryIds.set(category.name, saved._id);
